@@ -182,7 +182,7 @@ async function renderAdmin() {
       for(const r of list) {
         const d=document.createElement('details'), summary=document.createElement('summary'); summary.textContent=(r.data?.client||'이름 없음')+' · '+(r.data?.date||''); d.append(summary);
         const dl=document.createElement('dl'); for(const [key,label] of Object.entries(labels)) {
-          const dt=document.createElement('dt'),dd=document.createElement('dd'); dt.textContent=label; dd.textContent=String(r.data?.[key]??''); dl.append(dt,dd);
+          const dt=document.createElement('dt'),dd=document.createElement('dd'); dt.textContent=label; dd.textContent=(key==='price'||key==='frequency')&&r.data?.quoteMode==='comparison'?'주기별 비교 (PDF의 조건별 내역 참조)':String(r.data?.[key]??''); dl.append(dt,dd);
         } d.append(dl,button('견적서 PDF 보기',async()=>{
           const file=await window.createMemberQuotePdf(r.data,{company:a.company,...(data.cleanquote_offline_settings_v1||{})});
           if(memberPdfUrl)URL.revokeObjectURL(memberPdfUrl);memberPdfUrl=URL.createObjectURL(file);
@@ -238,7 +238,7 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=24-workdays';
+  const script=document.createElement('script');script.src='app.js?v=25-comparison';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
