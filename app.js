@@ -228,6 +228,7 @@ window.createMemberQuotePdf=async(d,memberSettings={})=>{
  return new File([pdf],safe(memberSettings.company)+'_견적서_'+safe(d.client)+'_'+safe(d.date)+'.pdf',{type:'application/pdf'});
 };
 
+if(!Array.from($('frequency').options).some(o=>o.value==='주기 협의'))$('frequency').add(new Option('주기 협의','주기 협의'))
 window.fillSiteInquiry=function(q){
  newQuote(true)
  $('client').value=q.customer
@@ -236,10 +237,13 @@ window.fillSiteInquiry=function(q){
  const category=templateCategory(q.service)
  $('service').value=category
  if(!$('service').value)$('service').value='일회성 청소'
+ if($('service').value==='정기청소')$('frequency').value='주기 협의'
  $('service').dispatchEvent(new Event('change'))
  initIndustry(q.service)
  if($('industry').value!==q.service){
  $('industry').value='__custom__';updateIndustry();$('customIndustry').value=q.service==='상담 후 결정'?'':q.service
  }
+ const mismatch=[['client',q.customer,'고객명'],['phone',q.phone,'연락처'],['address',q.area,'주소']].filter(([id,value])=>$(id).value!==value)
+ if(mismatch.length)throw Error('입력값이 문의와 다릅니다. 다음 항목을 확인해 주세요. '+mismatch.map(m=>m[2]).join(', '))
  $('client').focus()
 }

@@ -238,7 +238,7 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=26-inquiry';
+  const script=document.createElement('script');script.src='app.js?v=27-inquiry';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
@@ -293,6 +293,6 @@ async function homeBridge(){
  }
  window.fillSiteInquiry(q)
  formChanged=true
- msg.textContent='홈페이지 문의 · '+q.service+'\n'+(q.note?'고객 요청  '+q.note+'\n':'')+'현장 주소와 금액을 확인해 주세요. 요청 메모는 견적서에 인쇄되지 않습니다.'
+ msg.textContent='고객명·연락처·주소 일치 확인 · '+q.service+(byId('frequency').value==='주기 협의'?' (작업 주기를 확인하세요)':'')+'\n'+(q.note?'고객 요청  '+q.note+'\n':'')+'현장 주소와 금액을 확인해 주세요. 요청 메모는 견적서에 인쇄되지 않습니다.'
  }catch(e){msg.textContent=e.message||'문의 정보를 가져오지 못했습니다.'}
 }
