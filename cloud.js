@@ -238,11 +238,12 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=25-comparison';
+  const script=document.createElement('script');script.src='app.js?v=26-inquiry';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});
+  await homeBridge();
   if(account.is_admin) { byId('adminPanel').hidden=false;byId('adminTab').hidden=false;await renderAdmin(); }
   setInterval(async()=>{
     if(document.hidden || running || generation!==saved) return;
@@ -252,3 +253,46 @@ async function start() {
   },30000);
 }
 start().catch(error=>{fail(error);loginFeedback('로그인 서버를 불러오지 못했습니다. 인터넷 연결을 확인하고 페이지를 새로고침해 주세요.','error');});
+
+async function homeBridge(){
+ const issue=async kind=>{
+ const {data,error}=await client.rpc('cq_bridge_issue',{kind})
+ if(error||!data)throw Error('연결 코드를 발급하지 못했습니다. 다시 로그인하세요.')
+ return data
+ }
+ const pair=byId('sitePair'),field=byId('siteCode')
+ pair.onclick=async()=>{
+ try{
+ pair.disabled=true
+ const code=await issue('pair')
+ field.value=code;field.parentElement.hidden=false;field.focus();field.select()
+ setTimeout(()=>{if(field.value===code){field.value='';field.parentElement.hidden=true}},300000)
+ }catch(e){alert(e.message)}finally{pair.disabled=false}
+ }
+ byId('copySiteCode').onclick=async()=>{
+ try{await navigator.clipboard.writeText(field.value);status('연결 코드를 복사했습니다. 홈페이지 관리자 → 견적 문의에 입력하세요.')}
+ catch{field.focus();field.select();alert('선택된 코드를 복사하세요.')}
+ }
+ const pass=location.hash.match(/^#inquiry=([a-f0-9]{64})$/)?.[1]
+ if(!pass)return
+ const msg=document.createElement('p')
+ msg.id='inquiryMessage';msg.setAttribute('role','status');msg.style.cssText='padding:14px;background:#eaf3ff;color:#173962;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere'
+ byId('editor').prepend(msg)
+ msg.textContent='홈페이지 문의를 확인하고 있습니다…'
+ try{
+ const code=await issue('draft')
+ const res=await fetch('https://moa-clean-office-71c8b.goldensardine128.chatgpt.site/take-estimate',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',body:JSON.stringify({pass,code})})
+ if(res.status===403)throw Error('홈페이지에 연결된 견적서 계정과 다릅니다. 연결한 계정으로 로그인 후 다시 열어 주세요.')
+ if(res.status===410)throw Error('이미 사용했거나 만료된 요청입니다. 홈페이지에서 견적서 작성하기를 다시 눌러 주세요.')
+ if(!res.ok)throw Error('문의 연결에 실패했습니다. 홈페이지에서 다시 시도하세요.')
+ const {q,member}=await res.json()
+ history.replaceState(null,'',location.pathname+location.search)
+ if(member!==account.id||(await client.auth.getUser()).data.user?.id!==member)throw Error('로그인 계정이 변경됐습니다. 다시 시도하세요.')
+ if(formChanged||byId('client').value||byId('phone').value||byId('price').value){
+ if(!confirm('작성 중인 내용이 있습니다. 새 문의로 작성 화면을 바꿀까요?')){msg.textContent='가져오기를 취소했습니다.';return}
+ }
+ window.fillSiteInquiry(q)
+ formChanged=true
+ msg.textContent='홈페이지 문의 · '+q.service+'\n'+(q.note?'고객 요청  '+q.note+'\n':'')+'현장 주소와 금액을 확인해 주세요. 요청 메모는 견적서에 인쇄되지 않습니다.'
+ }catch(e){msg.textContent=e.message||'문의 정보를 가져오지 못했습니다.'}
+}
