@@ -39,6 +39,17 @@ async function flush() {
 const proposalBucket='cq-proposals';
 function proposalPath(){if(!account||account.status!=='approved')throw Error('승인된 계정으로 로그인하세요.');return account.id+'/proposal.pdf';}
 window.Cloud = {
+  async createQuoteLink(file){
+    proposalPath();if(file.size>10485760)throw Error('링크로 공유할 PDF는 10MB 이하여야 합니다.');
+    const id=crypto.randomUUID(),path=account.id+'/'+id+'.pdf',title=file.name.replace(/\.pdf$/i,'').slice(0,180);
+    const bucket=client.storage.from('cq-quote-links');
+    const {error:uploadError}=await bucket.upload(path,file,{contentType:'application/pdf',cacheControl:'0'});if(uploadError)throw uploadError;
+    const {data,error}=await client.from('cq_quote_links').insert({id,owner_id:account.id,title,path}).select('id,title,expires_at,path').single();
+    if(error){await bucket.remove([path]);throw error;}return data;
+  },
+  async quoteLinks(){proposalPath();const {data,error}=await client.from('cq_quote_links').select('id,title,expires_at,path').order('created_at',{ascending:false}).limit(100);if(error)throw error;return data;},
+  async removeQuoteLink(link){proposalPath();if(link.path!==account.id+'/'+link.id+'.pdf')throw Error('본인 링크만 중지할 수 있습니다.');const {error}=await client.from('cq_quote_links').delete().eq('id',link.id);if(error)throw error;const {error:fileError}=await client.storage.from('cq-quote-links').remove([link.path]);if(fileError)throw Error('링크는 중지되었습니다. PDF 파일 삭제는 다시 시도하세요.');}
+,
   async proposalInfo(){const path=proposalPath();const {data,error}=await client.storage.from(proposalBucket).list(account.id,{limit:10,search:'proposal.pdf'});if(error)throw error;return data.find(f=>f.name==='proposal.pdf')||null;},
   async uploadProposal(file){const path=proposalPath();if(file.size>10485760)throw Error('제안서는 10MB 이하 PDF를 선택하세요.');const header=await file.slice(0,5).text();if(header!=='%PDF-')throw Error('올바른 PDF 파일을 선택하세요.');const {error}=await client.storage.from(proposalBucket).upload(path,file,{upsert:true,contentType:'application/pdf',cacheControl:'0'});if(error)throw error;},
   async downloadProposal(){const {data,error}=await client.storage.from(proposalBucket).download(proposalPath());if(error)throw error;return data;},
@@ -238,7 +249,7 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=27-pdf-font';
+  const script=document.createElement('script');script.src='app.js?v=28-quote-links';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
