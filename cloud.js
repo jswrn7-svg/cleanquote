@@ -209,7 +209,7 @@ async function renderAdmin() {
           byId('memberPdfFrame').src=memberPdfUrl;
           byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;
           byId('memberPdfDialog').showModal();
-        }));detail.append(d);
+        }));d.append(button('견적서 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:a.id,quote_id:r.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,{company:a.company,...(data.cleanquote_offline_settings_v1||{})},async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:a.id,quote_id:r.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;await renderAdmin();byId('adminDetail').replaceChildren();});}));detail.append(d);
       }
       const common=data.cleanquote_offline_settings_v1?.standardNotice;
       if(common) {const p=document.createElement('p');p.textContent='업체 공통 안내: '+common;detail.append(p);}
@@ -257,9 +257,9 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=34-contract-mail';
+  const script=document.createElement('script');script.src='app.js?v=35-admin-edit';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
-  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=34-contract-mail';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
+  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=35-admin-edit';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});
