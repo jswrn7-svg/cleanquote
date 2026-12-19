@@ -39,6 +39,7 @@ async function flush() {
 const proposalBucket='cq-proposals';
 function proposalPath(){if(!account||account.status!=='approved')throw Error('승인된 계정으로 로그인하세요.');return account.id+'/proposal.pdf';}
 window.Cloud = {
+ async contractRequest(body){const {data:{session}}=await client.auth.getSession();if(!session)throw Error('로그인하세요.');const response=await fetch(config.url+'/functions/v1/contracts',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(body)});if(response.headers.get('Content-Type')?.includes('application/pdf')){if(!response.ok)throw Error('PDF 생성 실패');return response.blob();}const result=await response.json();if(!response.ok)throw Error(result.error||'계약 요청에 실패했습니다.');return result;},
   async createQuoteLink(file,kind='quote',sourceVersion=null){
     proposalPath();if(file.size>10485760)throw Error('링크로 공유할 PDF는 10MB 이하여야 합니다.');
     const id=crypto.randomUUID(),path=account.id+'/'+id+'.pdf',title=file.name.replace(/\.pdf$/i,'').slice(0,180);
@@ -256,8 +257,9 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=29-proposal-button';
+  const script=document.createElement('script');script.src='app.js?v=33-contracts';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
+  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=33-contracts';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});

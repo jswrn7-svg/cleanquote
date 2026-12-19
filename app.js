@@ -237,3 +237,5 @@ window.createMemberQuotePdf=async(d,memberSettings={})=>{
  const safe=value=>String(value||'견적서').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,50);
  return new File([pdf],safe(memberSettings.company)+'_견적서_'+safe(d.client)+'_'+safe(d.date)+'.pdf',{type:'application/pdf'});
 };
+
+window.contractQuoteData=()=>({quote:getData(),company:structuredClone(settings)});window.contractSaveDefaults=defaults=>{settings={...settings,contractDefaults:defaults};persist(SET,settings);};
