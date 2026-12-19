@@ -39,6 +39,14 @@ async function flush() {
 const proposalBucket='cq-proposals';
 function proposalPath(){if(!account||account.status!=='approved')throw Error('승인된 계정으로 로그인하세요.');return account.id+'/proposal.pdf';}
 window.Cloud = {
+ async renderSharedHistory(root){
+  if(!account?.is_admin||!['jswrn7@gmail.com','junsun23@naver.com'].includes(account.email.toLowerCase()))return;
+  const group=document.createElement('section');group.className='card admin-shared-history';const heading=document.createElement('h3');heading.textContent='관리자 공유 견적서';const note=document.createElement('p');note.textContent='두 관리자 계정이 작성한 견적서를 함께 확인하고 수정합니다. 원본은 작성 업체에 저장됩니다.';const refresh=button('공유 목록 새로고침',async()=>window.refreshQuoteHistory());const state=document.createElement('p');state.textContent='공유 견적서를 불러오는 중입니다.';group.append(heading,note,refresh,state);root.append(group);
+  try{const {data,error}=await client.rpc('cq_shared_admin_quotes');if(error)throw error;if(!group.isConnected)return;state.textContent=data.length?'':'다른 관리자가 저장한 견적서가 없습니다.';
+   for(const item of data){const record=item.record,memberSettings={company:item.owner_company,...item.settings};const card=document.createElement('div');card.className='history-item';const name=document.createElement('strong');name.textContent=(record.data?.client||'이름 없음')+' · '+(record.data?.service||'청소');const meta=document.createElement('small');meta.textContent='작성 업체: '+item.owner_company+' · '+item.owner_email+' · '+(record.data?.date||'');const row=document.createElement('div');row.className='row';
+    row.append(button('불러오기 · 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:item.owner_id,quote_id:record.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,memberSettings,async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:item.owner_id,quote_id:record.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;window.refreshQuoteHistory();},'history');}),button('견적서 PDF 보기',async()=>{const file=await window.createMemberQuotePdf(record.data,memberSettings);if(memberPdfUrl)URL.revokeObjectURL(memberPdfUrl);memberPdfUrl=URL.createObjectURL(file);byId('memberPdfTitle').textContent=item.owner_company+' · '+(record.data?.client||'견적서');byId('memberPdfFrame').src=memberPdfUrl;byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;byId('memberPdfDialog').showModal();}));card.append(name,meta,row);group.append(card);}
+  }catch(e){state.textContent='공유 목록을 불러오지 못했습니다: '+e.message;}
+ },
  async contractRequest(body){const {data:{session}}=await client.auth.getSession();if(!session)throw Error('로그인하세요.');const response=await fetch(config.url+'/functions/v1/contracts',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(body)});if(response.headers.get('Content-Type')?.includes('application/pdf')){if(!response.ok)throw Error('PDF 생성 실패');return response.blob();}const result=await response.json();if(!response.ok)throw Error(result.error||'계약 요청에 실패했습니다.');return result;},
   async createQuoteLink(file,kind='quote',sourceVersion=null){
     proposalPath();if(file.size>10485760)throw Error('링크로 공유할 PDF는 10MB 이하여야 합니다.');
@@ -257,10 +265,10 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=36-contract-template';
+  const script=document.createElement('script');script.src='app.js?v=37-shared-admin-history';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
-  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=36-contract-template';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
-  byId('accountGate').hidden=true;document.querySelector('main').hidden=false;
+  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=37-shared-admin-history';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
+  byId('accountGate').hidden=true;document.querySelector('main').hidden=false;document.querySelector('[data-tab="history"]').addEventListener('click',()=>window.refreshQuoteHistory());
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});
   if(account.is_admin) { byId('adminPanel').hidden=false;byId('adminTab').hidden=false;await renderAdmin(); }
