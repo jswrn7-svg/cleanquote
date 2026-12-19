@@ -209,7 +209,7 @@ async function renderAdmin() {
           byId('memberPdfFrame').src=memberPdfUrl;
           byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;
           byId('memberPdfDialog').showModal();
-        }));d.append(button('견적서 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:a.id,quote_id:r.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,{company:a.company,...(data.cleanquote_offline_settings_v1||{})},async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:a.id,quote_id:r.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;await renderAdmin();byId('adminDetail').replaceChildren();});}));detail.append(d);
+        }));d.append(button('견적서 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:a.id,quote_id:r.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,{company:a.company,...(data.cleanquote_offline_settings_v1||{})},async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:a.id,quote_id:r.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;try{await renderAdmin();}catch{status('견적 수정은 저장되었습니다. 업체 목록을 새로고침해 주세요.');}byId('adminDetail').replaceChildren();});}));detail.append(d);
       }
       const common=data.cleanquote_offline_settings_v1?.standardNotice;
       if(common) {const p=document.createElement('p');p.textContent='업체 공통 안내: '+common;detail.append(p);}
