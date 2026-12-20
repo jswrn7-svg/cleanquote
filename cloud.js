@@ -44,7 +44,7 @@ window.Cloud = {
   if(!account?.is_admin||!['jswrn7@gmail.com','junsun23@naver.com'].includes(account.email.toLowerCase()))return;
   const group=document.createElement('section');group.className='card admin-shared-history';const heading=document.createElement('h3');heading.textContent='관리자 공유 견적서';const note=document.createElement('p');note.textContent='두 관리자 계정이 작성한 견적서를 함께 확인하고 수정합니다. 원본은 작성 업체에 저장됩니다.';const refresh=button('공유 목록 새로고침',async()=>window.refreshQuoteHistory());const state=document.createElement('p');state.textContent='공유 견적서를 불러오는 중입니다.';group.append(heading,note,refresh,state);root.append(group);
   try{const {data,error}=await client.rpc('cq_shared_admin_quotes');if(error)throw error;if(!group.isConnected)return;state.textContent=data.length?'':'다른 관리자가 저장한 견적서가 없습니다.';
-   for(const item of data){const record=item.record,memberSettings={company:item.owner_company,...item.settings};const card=document.createElement('div');card.className='history-item';const name=document.createElement('strong');name.textContent=(record.data?.client||'이름 없음')+' · '+(record.data?.service||'청소');const meta=document.createElement('small');meta.textContent='작성 업체: '+item.owner_company+' · '+item.owner_email+' · '+(record.data?.date||'');const row=document.createElement('div');row.className='row';
+   for(const item of data){const record=item.record,memberSettings=window.BusinessProfile?.shared?window.BusinessProfile.withSettings({company:item.owner_company,...item.settings}):{company:item.owner_company,...item.settings};const card=document.createElement('div');card.className='history-item';const name=document.createElement('strong');name.textContent=(record.data?.client||'이름 없음')+' · '+(record.data?.service||'청소');const meta=document.createElement('small');meta.textContent='작성 업체: '+item.owner_company+' · '+item.owner_email+' · '+(record.data?.date||'');const row=document.createElement('div');row.className='row';
     row.append(button('불러오기 · 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:item.owner_id,quote_id:record.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,memberSettings,async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:item.owner_id,quote_id:record.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;fresh.data.revision=savedQuote.data;window.refreshQuoteHistory();},'history',{ownerId:item.owner_id,quoteId:record.id});}),button('견적서 PDF 보기',async()=>{const file=await window.createMemberQuotePdf(record.data,memberSettings);if(memberPdfUrl)URL.revokeObjectURL(memberPdfUrl);memberPdfUrl=URL.createObjectURL(file);byId('memberPdfTitle').textContent=item.owner_company+' · '+(record.data?.client||'견적서');byId('memberPdfFrame').src=memberPdfUrl;byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;byId('memberPdfDialog').showModal();}));card.append(name,meta,row);group.append(card);}
   }catch(e){state.textContent='공유 목록을 불러오지 못했습니다: '+e.message;}
  },
@@ -204,6 +204,7 @@ async function renderAdmin() {
       const {data,error}=await client.rpc('cq_admin_document',{target_id:a.id}); if(error) throw error;
       const detail=byId('adminDetail'); detail.replaceChildren();
       const heading=document.createElement('h3'); heading.textContent=a.company+'의 저장된 견적서'; detail.append(heading);
+      let memberCompanySettings={company:a.company,...(data.cleanquote_offline_settings_v1||{})};if(window.BusinessProfile?.shared&&a.is_admin&&['jswrn7@gmail.com','junsun23@naver.com'].includes(a.email.toLowerCase()))memberCompanySettings=window.BusinessProfile.withSettings(memberCompanySettings);
       const list=data.cleanquote_offline_records_v1 || [];
       if(!list.length) detail.append(document.createTextNode('저장된 견적서가 없습니다.'));
       const labels={client:'고객명',phone:'연락처',address:'주소',date:'견적일',recipient:'수신 이메일',service:'서비스',frequency:'주기',industry:'업종',serviceDescription:'서비스 설명',scope:'작업 범위',price:'공급가액',priceUnit:'견적 기준',quoteStandardNotice:'개별 공통 안내문',notes:'추가 안내'};
@@ -212,13 +213,13 @@ async function renderAdmin() {
         const dl=document.createElement('dl'); for(const [key,label] of Object.entries(labels)) {
           const dt=document.createElement('dt'),dd=document.createElement('dd'); dt.textContent=label; dd.textContent=(key==='price'||key==='frequency')&&r.data?.quoteMode==='comparison'?'주기별 비교 (PDF의 조건별 내역 참조)':String(r.data?.[key]??''); dl.append(dt,dd);
         } d.append(dl,button('견적서 PDF 보기',async()=>{
-          const file=await window.createMemberQuotePdf(r.data,{company:a.company,...(data.cleanquote_offline_settings_v1||{})});
+          const file=await window.createMemberQuotePdf(r.data,memberCompanySettings);
           if(memberPdfUrl)URL.revokeObjectURL(memberPdfUrl);memberPdfUrl=URL.createObjectURL(file);
           byId('memberPdfTitle').textContent=a.company+' · '+(r.data?.client||'견적서');
           byId('memberPdfFrame').src=memberPdfUrl;
           byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;
           byId('memberPdfDialog').showModal();
-        }));d.append(button('견적서 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:a.id,quote_id:r.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,{company:a.company,...(data.cleanquote_offline_settings_v1||{})},async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:a.id,quote_id:r.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;fresh.data.revision=savedQuote.data;try{await renderAdmin();}catch{status('견적 수정은 저장되었습니다. 업체 목록을 새로고침해 주세요.');}byId('adminDetail').replaceChildren();},'adminPanel',{ownerId:a.id,quoteId:r.id});}));detail.append(d);
+        }));d.append(button('견적서 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:a.id,quote_id:r.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,memberCompanySettings,async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:a.id,quote_id:r.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;fresh.data.revision=savedQuote.data;try{await renderAdmin();}catch{status('견적 수정은 저장되었습니다. 업체 목록을 새로고침해 주세요.');}byId('adminDetail').replaceChildren();},'adminPanel',{ownerId:a.id,quoteId:r.id});}));detail.append(d);
       }
       const common=data.cleanquote_offline_settings_v1?.standardNotice;
       if(common) {const p=document.createElement('p');p.textContent='업체 공통 안내: '+common;detail.append(p);}
@@ -266,9 +267,10 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=42-contract-status-filters';
+  const script=document.createElement('script');script.src='app.js?v=43-business-profile';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
-  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=42-contract-status-filters';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
+  const businessScript=document.createElement('script');businessScript.src='business-profile.js?v=43-business-profile';await new Promise((resolve,reject)=>{businessScript.onload=resolve;businessScript.onerror=()=>reject(Error('사업자 기본정보 화면을 불러오지 못했습니다.'));document.body.append(businessScript);});await window.BusinessProfile.ready;window.refreshQuoteHistory?.();
+  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=43-business-profile';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;document.querySelector('[data-tab="history"]').addEventListener('click',()=>window.refreshQuoteHistory());
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});

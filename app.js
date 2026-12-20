@@ -238,7 +238,7 @@ window.createMemberQuotePdf=async(d,memberSettings={})=>{
  return new File([pdf],safe(memberSettings.company)+'_견적서_'+safe(d.client)+'_'+safe(d.date)+'.pdf',{type:'application/pdf'});
 };
 
-window.contractQuoteData=()=>({quote:getData(),company:structuredClone(window.managedQuoteSettings||settings)});window.contractSaveDefaults=defaults=>{if(window.managedQuoteContext)return;settings={...settings,contractDefaults:defaults};persist(SET,settings);};
+window.contractQuoteData=()=>({quote:getData(),company:structuredClone(settings)});window.contractSaveDefaults=defaults=>{if(window.BusinessProfile?.registered)return;settings={...settings,contractDefaults:defaults};persist(SET,settings);};
 window.adminQuoteEditing=false;
 window.managedQuoteContext=null;window.managedQuoteSettings=null;
 window.openAdminQuoteEditor=(record,memberSettings,onSave,returnTab='adminPanel',sourceContext=null)=>{
@@ -251,3 +251,5 @@ window.openAdminQuoteEditor=(record,memberSettings,onSave,returnTab='adminPanel'
  cancel.onclick=close;save.onclick=()=>commit(true,false);$('save').onclick=()=>commit(false,true);$('saveAsNew').onclick=async()=>{if(!validatePricing())return;const copy=getData();close();setData(copy);currentId=null;switchTab('editor');await saveWithPdf(true);};
 };
 window.refreshQuoteHistory=renderHistory;
+
+window.applyBusinessProfile=profile=>{settings={...settings,company:profile.supplierCompany||settings.company,companyPhone:profile.supplierPhone||'',companyEmail:profile.supplierEmail||'',companyAddress:profile.supplierAddress||'',contractDefaults:{...(settings.contractDefaults||{}),...profile}};for(const key of ['company','companyPhone','companyEmail','companyAddress'])if($(key))$(key).value=settings[key]||'';refreshCompanyBrand();};
