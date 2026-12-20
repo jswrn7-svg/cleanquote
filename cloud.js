@@ -39,12 +39,13 @@ async function flush() {
 const proposalBucket='cq-proposals';
 function proposalPath(){if(!account||account.status!=='approved')throw Error('승인된 계정으로 로그인하세요.');return account.id+'/proposal.pdf';}
 window.Cloud = {
+ async managedProposalAsset(){return this.contractRequest({action:'managedProposal',...window.managedQuoteContext});},
  async renderSharedHistory(root){
   if(!account?.is_admin||!['jswrn7@gmail.com','junsun23@naver.com'].includes(account.email.toLowerCase()))return;
   const group=document.createElement('section');group.className='card admin-shared-history';const heading=document.createElement('h3');heading.textContent='관리자 공유 견적서';const note=document.createElement('p');note.textContent='두 관리자 계정이 작성한 견적서를 함께 확인하고 수정합니다. 원본은 작성 업체에 저장됩니다.';const refresh=button('공유 목록 새로고침',async()=>window.refreshQuoteHistory());const state=document.createElement('p');state.textContent='공유 견적서를 불러오는 중입니다.';group.append(heading,note,refresh,state);root.append(group);
   try{const {data,error}=await client.rpc('cq_shared_admin_quotes');if(error)throw error;if(!group.isConnected)return;state.textContent=data.length?'':'다른 관리자가 저장한 견적서가 없습니다.';
    for(const item of data){const record=item.record,memberSettings={company:item.owner_company,...item.settings};const card=document.createElement('div');card.className='history-item';const name=document.createElement('strong');name.textContent=(record.data?.client||'이름 없음')+' · '+(record.data?.service||'청소');const meta=document.createElement('small');meta.textContent='작성 업체: '+item.owner_company+' · '+item.owner_email+' · '+(record.data?.date||'');const row=document.createElement('div');row.className='row';
-    row.append(button('불러오기 · 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:item.owner_id,quote_id:record.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,memberSettings,async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:item.owner_id,quote_id:record.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;window.refreshQuoteHistory();},'history');}),button('견적서 PDF 보기',async()=>{const file=await window.createMemberQuotePdf(record.data,memberSettings);if(memberPdfUrl)URL.revokeObjectURL(memberPdfUrl);memberPdfUrl=URL.createObjectURL(file);byId('memberPdfTitle').textContent=item.owner_company+' · '+(record.data?.client||'견적서');byId('memberPdfFrame').src=memberPdfUrl;byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;byId('memberPdfDialog').showModal();}));card.append(name,meta,row);group.append(card);}
+    row.append(button('불러오기 · 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:item.owner_id,quote_id:record.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,memberSettings,async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:item.owner_id,quote_id:record.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;fresh.data.revision=savedQuote.data;window.refreshQuoteHistory();},'history',{ownerId:item.owner_id,quoteId:record.id});}),button('견적서 PDF 보기',async()=>{const file=await window.createMemberQuotePdf(record.data,memberSettings);if(memberPdfUrl)URL.revokeObjectURL(memberPdfUrl);memberPdfUrl=URL.createObjectURL(file);byId('memberPdfTitle').textContent=item.owner_company+' · '+(record.data?.client||'견적서');byId('memberPdfFrame').src=memberPdfUrl;byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;byId('memberPdfDialog').showModal();}));card.append(name,meta,row);group.append(card);}
   }catch(e){state.textContent='공유 목록을 불러오지 못했습니다: '+e.message;}
  },
  async contractRequest(body){const {data:{session}}=await client.auth.getSession();if(!session)throw Error('로그인하세요.');const response=await fetch(config.url+'/functions/v1/contracts',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(body)});if(response.headers.get('Content-Type')?.includes('application/pdf')){if(!response.ok)throw Error('PDF 생성 실패');return response.blob();}const result=await response.json();if(!response.ok)throw Error(result.error||'계약 요청에 실패했습니다.');return result;},
@@ -56,7 +57,7 @@ window.Cloud = {
     const {data,error}=await client.from('cq_quote_links').insert({id,owner_id:account.id,title,path,kind,source_version:sourceVersion,proposal_id:kind==='quote'?(file.proposalId||null):null}).select('id,title,expires_at,path').single();
     if(error){await bucket.remove([path]);throw error;}return data;
   },
-  async proposalLink(){
+  async proposalLink(){if(window.managedQuoteContext)return (await this.managedProposalAsset()).link;
     const info=await this.proposalInfo();if(!info)return null;
     const version=String(info.id||'')+':'+String(info.updated_at||info.created_at||'');
     const {data,error}=await client.from('cq_quote_links').select('id,title,expires_at').eq('kind','proposal').eq('source_version',version).gt('expires_at',new Date(Date.now()+29*86400000).toISOString()).order('created_at',{ascending:false}).limit(1);
@@ -66,9 +67,9 @@ window.Cloud = {
   async quoteLinks(){proposalPath();const {data,error}=await client.from('cq_quote_links').select('id,title,expires_at,path').eq('kind','quote').order('created_at',{ascending:false}).limit(100);if(error)throw error;return data;},
   async removeQuoteLink(link){proposalPath();if(link.path!==account.id+'/'+link.id+'.pdf')throw Error('본인 링크만 중지할 수 있습니다.');const {error}=await client.from('cq_quote_links').delete().eq('id',link.id);if(error)throw error;const {error:fileError}=await client.storage.from('cq-quote-links').remove([link.path]);if(fileError)throw Error('링크는 중지되었습니다. PDF 파일 삭제는 다시 시도하세요.');}
 ,
-  async proposalInfo(){const path=proposalPath();const {data,error}=await client.storage.from(proposalBucket).list(account.id,{limit:10,search:'proposal.pdf'});if(error)throw error;return data.find(f=>f.name==='proposal.pdf')||null;},
+  async proposalInfo(){if(window.managedQuoteContext)return (await this.managedProposalAsset()).file;const path=proposalPath();const {data,error}=await client.storage.from(proposalBucket).list(account.id,{limit:10,search:'proposal.pdf'});if(error)throw error;return data.find(f=>f.name==='proposal.pdf')||null;},
   async uploadProposal(file){const path=proposalPath();if(file.size>10485760)throw Error('제안서는 10MB 이하 PDF를 선택하세요.');const header=await file.slice(0,5).text();if(header!=='%PDF-')throw Error('올바른 PDF 파일을 선택하세요.');const {error}=await client.storage.from(proposalBucket).upload(path,file,{upsert:true,contentType:'application/pdf',cacheControl:'0'});if(error)throw error;},
-  async downloadProposal(){const {data,error}=await client.storage.from(proposalBucket).download(proposalPath());if(error)throw error;return data;},
+  async downloadProposal(){if(window.managedQuoteContext){const a=await this.managedProposalAsset();if(!a.downloadUrl)throw Error('등록된 제안서가 없습니다.');const r=await fetch(a.downloadUrl,{credentials:'omit'});if(!r.ok)throw Error('제안서를 읽지 못했습니다.');return r.blob();}const {data,error}=await client.storage.from(proposalBucket).download(proposalPath());if(error)throw error;return data;},
   async deleteProposal(){const {error}=await client.storage.from(proposalBucket).remove([proposalPath()]);if(error)throw error;},
   load(key, fallback) {
     if(payload[key]===undefined && key==='cleanquote_offline_settings_v1' && account) return {...clone(fallback),company:account.company};
@@ -217,7 +218,7 @@ async function renderAdmin() {
           byId('memberPdfFrame').src=memberPdfUrl;
           byId('memberPdfDownload').href=memberPdfUrl;byId('memberPdfDownload').download=file.name;
           byId('memberPdfDialog').showModal();
-        }));d.append(button('견적서 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:a.id,quote_id:r.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,{company:a.company,...(data.cleanquote_offline_settings_v1||{})},async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:a.id,quote_id:r.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;try{await renderAdmin();}catch{status('견적 수정은 저장되었습니다. 업체 목록을 새로고침해 주세요.');}byId('adminDetail').replaceChildren();});}));detail.append(d);
+        }));d.append(button('견적서 수정',async()=>{const fresh=await client.rpc('cq_admin_quote',{target_id:a.id,quote_id:r.id});if(fresh.error)throw fresh.error;window.openAdminQuoteEditor(fresh.data.record,{company:a.company,...(data.cleanquote_offline_settings_v1||{})},async quoteData=>{const savedQuote=await client.rpc('cq_admin_save_quote',{target_id:a.id,quote_id:r.id,expected_revision:fresh.data.revision,quote_data:quoteData});if(savedQuote.error)throw savedQuote.error;fresh.data.revision=savedQuote.data;try{await renderAdmin();}catch{status('견적 수정은 저장되었습니다. 업체 목록을 새로고침해 주세요.');}byId('adminDetail').replaceChildren();},'adminPanel',{ownerId:a.id,quoteId:r.id});}));detail.append(d);
       }
       const common=data.cleanquote_offline_settings_v1?.standardNotice;
       if(common) {const p=document.createElement('p');p.textContent='업체 공통 안내: '+common;detail.append(p);}
@@ -265,9 +266,9 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=37-shared-admin-history';
+  const script=document.createElement('script');script.src='app.js?v=38-shared-quote-actions';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
-  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=37-shared-admin-history';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
+  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=38-shared-quote-actions';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;document.querySelector('[data-tab="history"]').addEventListener('click',()=>window.refreshQuoteHistory());
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});

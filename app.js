@@ -137,13 +137,13 @@ async function pdfFromCanvases(canvases){
   if(pdf.length<1000||String.fromCharCode(...pdf.slice(0,5))!=='%PDF-'||!ascii(xref).length)throw Error('PDF 형식 검증 실패');
   return new Blob([pdf],{type:'application/pdf'});
 }
-async function pdfFile(){if(!validatePricing())return null;
+async function pdfFile(){const viewSettings=window.managedQuoteSettings||settings;if(!validatePricing())return null;
   const d=getData();if(!d.client.trim()){toast('PDF 생성 전 고객명을 입력하세요.');$('client').focus();return null}
-  const proposal=settings.showProposalButton!==false?await window.Cloud.proposalLink():null;const pdfSettings={...settings,proposalURL:proposal?quoteLinkURL(proposal):''};
-  const cardImage=(settings.includeBusinessCard!==false&&settings.businessCard)?await loadCardImage(settings.businessCard):null;
-  const logoImage=settings.companyLogo?await loadCardImage(settings.companyLogo):null;const watermarkImage=await loadCardImage('./assets/cheongchun-watermark.png');const pdf=await pdfFromCanvases(buildPages(d,cardImage,logoImage,watermarkImage,pdfSettings));
+  const proposal=viewSettings.showProposalButton!==false?await window.Cloud.proposalLink():null;const pdfSettings={...viewSettings,proposalURL:proposal?quoteLinkURL(proposal):''};
+  const cardImage=(viewSettings.includeBusinessCard!==false&&viewSettings.businessCard)?await loadCardImage(viewSettings.businessCard):null;
+  const logoImage=viewSettings.companyLogo?await loadCardImage(viewSettings.companyLogo):null;const watermarkImage=await loadCardImage('./assets/cheongchun-watermark.png');const pdf=await pdfFromCanvases(buildPages(d,cardImage,logoImage,watermarkImage,pdfSettings));
   const safe=(d.client||'고객').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,32);
-  const companySafe=(settings.company||'청춘클린랩').replace(/[\\/:*?"<>|]/g,'_');const serviceSafe=(d.service||'청소').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');const name=companySafe+'_견적서_'+safe+'_'+serviceSafe+'_'+(d.date||'날짜미정')+'.pdf';
+  const companySafe=(viewSettings.company||'청춘클린랩').replace(/[\\/:*?"<>|]/g,'_');const serviceSafe=(d.service||'청소').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');const name=companySafe+'_견적서_'+safe+'_'+serviceSafe+'_'+(d.date||'날짜미정')+'.pdf';
   const file=new File([pdf],name,{type:'application/pdf'});file.proposalId=proposal?.id||null;return file;
 }
 function download(file){
@@ -163,10 +163,10 @@ async function refreshQuoteLinks(){const root=$('quoteLinks');root.replaceChildr
 async function savePdf(){busy(true);try{const file=await pdfFile();if(!file)return;download(file);toast('PDF 다운로드를 요청했습니다. 갤럭시 내 파일 → 다운로드를 확인하세요.')}catch(e){console.error(e);toast('PDF 생성 실패: '+(e.message||'알 수 없는 오류'))}finally{busy(false)}}
 function isMobileShareDevice(nav){return /Android|iPhone|iPad|iPod/i.test(nav.userAgent||'')||(nav.platform==='MacIntel'&&nav.maxTouchPoints>1)}
 function updateShareVisibility(){const mobile=isMobileShareDevice(navigator);$('share').hidden=!mobile;$('shareHint').hidden=!mobile;}
-async function share(){if(!isMobileShareDevice(navigator))return;busy(true);try{
+async function share(){const viewSettings=window.managedQuoteSettings||settings;if(!isMobileShareDevice(navigator))return;busy(true);try{
  const file=await pdfFile();if(!file)return;const files=[file];
- if(settings.attachProposal!==false){const info=await window.Cloud.proposalInfo();if(info){const blob=await window.Cloud.downloadProposal();files.push(new File([blob],safeProposalName(settings.proposalName),{type:'application/pdf'}));}}
- if(navigator.share&&navigator.canShare?.({files})){try{await navigator.share({files,title:'청춘클린랩 견적서',text:settings.mailShareText??'청소 서비스 견적서를 전달드립니다.'});return;}catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'){pendingProposalShare=files;$('proposalShareFiles').textContent=files.map(f=>f.name).join(' · ');$('proposalShareDialog').showModal();return;}console.warn('파일 공유 실패',e);}}
+ if(viewSettings.attachProposal!==false){const info=await window.Cloud.proposalInfo();if(info){const blob=await window.Cloud.downloadProposal();files.push(new File([blob],safeProposalName(viewSettings.proposalName),{type:'application/pdf'}));}}
+ if(navigator.share&&navigator.canShare?.({files})){try{await navigator.share({files,title:'청춘클린랩 견적서',text:viewSettings.mailShareText??'청소 서비스 견적서를 전달드립니다.'});return;}catch(e){if(e.name==='AbortError')return;if(e.name==='NotAllowedError'){pendingProposalShare=files;$('proposalShareFiles').textContent=files.map(f=>f.name).join(' · ');$('proposalShareDialog').showModal();return;}console.warn('파일 공유 실패',e);}}
  for(const attachment of files)download(attachment);toast(files.length>1?'공유 앱이 여러 파일을 받지 못했습니다. 다운로드한 견적서와 제안서를 메일에 함께 첨부하세요.':'PDF를 다운로드했습니다. 메일 앱에서 첨부해 발송하세요.');
  }catch(e){console.error(e);toast('메일 공유 준비 실패: '+(e.message||'알 수 없는 오류'));}finally{busy(false)}}
 let pendingProposalShare=null;
@@ -238,15 +238,16 @@ window.createMemberQuotePdf=async(d,memberSettings={})=>{
  return new File([pdf],safe(memberSettings.company)+'_견적서_'+safe(d.client)+'_'+safe(d.date)+'.pdf',{type:'application/pdf'});
 };
 
-window.contractQuoteData=()=>({quote:getData(),company:structuredClone(settings)});window.contractSaveDefaults=defaults=>{settings={...settings,contractDefaults:defaults};persist(SET,settings);};
+window.contractQuoteData=()=>({quote:getData(),company:structuredClone(window.managedQuoteSettings||settings)});window.contractSaveDefaults=defaults=>{if(window.managedQuoteContext)return;settings={...settings,contractDefaults:defaults};persist(SET,settings);};
 window.adminQuoteEditing=false;
-window.openAdminQuoteEditor=(record,memberSettings,onSave,returnTab='adminPanel')=>{
+window.managedQuoteContext=null;window.managedQuoteSettings=null;
+window.openAdminQuoteEditor=(record,memberSettings,onSave,returnTab='adminPanel',sourceContext=null)=>{
  if(window.adminQuoteEditing)throw Error('현재 관리자 수정을 먼저 종료하세요.');
- const original=getData(),originalId=currentId;const disabled=Array.from(document.querySelectorAll('[data-tab]')).map(el=>[el,el.disabled]);const hiddenIds=['save','saveAsNew','pdf','createContract','createQuoteLink','share','saveTemplate','newQuote','newQuoteBottom'];const hidden=hiddenIds.map(id=>[$(id),$(id)?.hidden]);
- const banner=document.createElement('div');banner.className='card';banner.style.border='2px solid #155c9f';const title=document.createElement('h3');title.textContent='관리자 수정 · '+memberSettings.company+' · '+record.data.client;const note=document.createElement('p');note.textContent='이 업체의 원본 견적서를 수정합니다. 회사 설정과 다른 견적서는 변경하지 않습니다.';const state=document.createElement('p');state.setAttribute('role','status');const row=document.createElement('div');row.className='row';const save=document.createElement('button');save.textContent='업체 원본에 수정 저장';const cancel=document.createElement('button');cancel.textContent='수정 취소 · 돌아가기';cancel.className='secondary';row.append(save,cancel);banner.append(title,note,row,state);
- window.adminQuoteEditing=true;disabled.forEach(([el])=>el.disabled=true);hidden.forEach(([el])=>{if(el)el.hidden=true;});$('editor').prepend(banner);const edited=structuredClone(record.data);edited.quoteStandardNotice=quoteNoticeForData(edited,memberSettings);edited.quoteNoticeOverride=true;setData(edited);calculate();switchTab('editor');
- function close(){window.adminQuoteEditing=false;setData(original);currentId=originalId;calculate();hidden.forEach(([el,value])=>{if(el)el.hidden=value;});disabled.forEach(([el,value])=>el.disabled=value);banner.remove();switchTab(returnTab);}
- cancel.onclick=close;save.onclick=async()=>{if(!validatePricing())return;const d=getData();if(!d.client.trim()||!d.industry.trim()){state.textContent='고객명과 업종을 입력하세요.';return;}save.disabled=true;cancel.disabled=true;try{await onSave(d);close();toast('해당 업체의 원본 견적서를 수정 저장했습니다.');}catch(e){state.textContent=e.message||'저장하지 못했습니다. 수정 내용을 보관한 뒤 다시 시도하세요.';}finally{save.disabled=false;cancel.disabled=false;}};
+ const original=getData(),originalId=currentId;const disabled=Array.from(document.querySelectorAll('[data-tab]')).map(el=>[el,el.disabled]);const hiddenIds=['saveTemplate','newQuote','newQuoteBottom'];const hidden=hiddenIds.map(id=>[$(id),$(id)?.hidden]);const actionIds=['save','saveAsNew'];const handlers=actionIds.map(id=>[$(id),$(id).onclick]);
+ const banner=document.createElement('div');banner.className='card';banner.style.border='2px solid #155c9f';const title=document.createElement('h3');title.textContent='관리자 수정 · '+memberSettings.company+' · '+record.data.client;const note=document.createElement('p');note.textContent='견적 수정은 작성 업체의 원본에 저장됩니다. 아래 저장·PDF·계약서·링크 버튼을 사용할 수 있습니다. 새 계약서와 공유 링크는 현재 로그인한 계정에서 관리합니다.';const state=document.createElement('p');state.setAttribute('role','status');const row=document.createElement('div');row.className='row';const save=document.createElement('button');save.textContent='업체 원본에 수정 저장';const cancel=document.createElement('button');cancel.textContent='수정 종료 · 돌아가기';cancel.className='secondary';row.append(save,cancel);banner.append(title,note,row,state);
+ window.adminQuoteEditing=true;window.managedQuoteContext=sourceContext;window.managedQuoteSettings=structuredClone(memberSettings);disabled.forEach(([el])=>el.disabled=true);hidden.forEach(([el])=>{if(el)el.hidden=true;});$('editor').prepend(banner);const edited=structuredClone(record.data);edited.quoteStandardNotice=quoteNoticeForData(edited,memberSettings);edited.quoteNoticeOverride=true;setData(edited);calculate();switchTab('editor');
+ function close(){window.adminQuoteEditing=false;window.managedQuoteContext=null;window.managedQuoteSettings=null;setData(original);currentId=originalId;calculate();hidden.forEach(([el,value])=>{if(el)el.hidden=value;});handlers.forEach(([el,fn])=>el.onclick=fn);disabled.forEach(([el,value])=>el.disabled=value);banner.remove();switchTab(returnTab);}
+ async function commit(closeAfter,withPdf){if(!validatePricing())return;const d=getData();if(!d.client.trim()||!d.industry.trim()){state.textContent='고객명과 업종을 입력하세요.';return;}save.disabled=cancel.disabled=$('save').disabled=$('saveAsNew').disabled=true;busy(true);try{const file=withPdf?await pdfFile():null;if(withPdf&&!file)return;await onSave(d);if(file)download(file);if(closeAfter)close();state.textContent='작성 업체의 원본 견적서에 수정 저장했습니다.';toast(withPdf?'원본 견적서를 저장하고 PDF를 다운로드했습니다.':'해당 업체의 원본 견적서를 수정 저장했습니다.');}catch(e){state.textContent=e.message||'저장하지 못했습니다. 수정 내용을 보관한 뒤 다시 시도하세요.';}finally{save.disabled=cancel.disabled=$('save').disabled=$('saveAsNew').disabled=false;busy(false);}}
+ cancel.onclick=close;save.onclick=()=>commit(true,false);$('save').onclick=()=>commit(false,true);$('saveAsNew').onclick=async()=>{if(!validatePricing())return;const copy=getData();close();setData(copy);currentId=null;switchTab('editor');await saveWithPdf(true);};
 };
-
 window.refreshQuoteHistory=renderHistory;
