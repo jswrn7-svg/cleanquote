@@ -25,5 +25,11 @@
  }
  const affirmation='발주자와 수급자는 위와 같이 계약을 체결하고 신의와 성실로 계약상의 의무를 이행 할 것을 확약하며, 이에 이 계약의 증거로서 계약서를 작성하여 기명날인한 후 각각 1통씩 보관한다.';
  const date=value=>value?new Date(value).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'}):'년       월       일';
- globalThis.ContractLayout={terms,rows,affirmation,date};
+ function missingArticles(d){
+  const value=clean(d.termsTemplate||d.terms);
+  if(!value.includes('“갑”이 관리하는 단지 청소용역 업무')||!value.includes('“을”이 수행함에 있어'))return [];
+  return Array.from({length:17},(_,i)=>i+1).filter(i=>!new RegExp('제\\s*'+i+'\\s*조').test(value));
+ }
+ function assertComplete(d){if(missingArticles(d).length)throw Error('원본 기본폼에 누락된 조항이 있습니다. ‘원본 기본폼 1~17조 불러오기’를 누른 뒤 저장하세요.');}
+ globalThis.ContractLayout={terms,rows,affirmation,date,missingArticles,assertComplete};
 })();
