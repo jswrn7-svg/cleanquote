@@ -31,5 +31,6 @@
   return Array.from({length:17},(_,i)=>i+1).filter(i=>!new RegExp('제\\s*'+i+'\\s*조').test(value));
  }
  function assertComplete(d){if(missingArticles(d).length)throw Error('원본 기본폼에 누락된 조항이 있습니다. ‘원본 기본폼 1~17조 불러오기’를 누른 뒤 저장하세요.');}
- globalThis.ContractLayout={terms,rows,affirmation,date,missingArticles,assertComplete};
+ function isCorporate(d){return d?.clientEntityType==='corporate'||/(?:주식회사|유한회사|유한책임회사|사단법인|재단법인|법인|㈜|\(\s*주\s*\)|（주）)/.test(String(d?.clientName||''));}
+ globalThis.ContractLayout={terms,rows,affirmation,date,missingArticles,assertComplete,isCorporate};
 })();
