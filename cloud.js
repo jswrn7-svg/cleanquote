@@ -275,6 +275,7 @@ async function start() {
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});
   if(account.is_admin) { byId('adminPanel').hidden=false;byId('adminTab').hidden=false;await renderAdmin(); }
+  await homeBridge();
   setInterval(async()=>{
     if(document.hidden || running || generation!==saved) return;
     const check=await client.from('cq_documents').select('revision').eq('owner_id',user.id).single();
@@ -283,3 +284,51 @@ async function start() {
   },30000);
 }
 start().catch(error=>{fail(error);loginFeedback('로그인 서버를 불러오지 못했습니다. 인터넷 연결을 확인하고 페이지를 새로고침해 주세요.','error');});
+
+async function homeBridge(){
+ const issue=async kind=>{
+ const {data,error}=await client.rpc('cq_bridge_issue',{kind})
+ if(error||!data)throw Error('연결 코드를 발급하지 못했습니다. 다시 로그인하세요.')
+ return data
+ }
+ const pass=location.hash.match(/^#inquiry=([a-f0-9]{64})$/)?.[1]
+ if(!pass)return
+ const msg=document.createElement('p')
+ msg.id='inquiryMessage';msg.setAttribute('role','status');msg.style.cssText='padding:14px;background:#eaf3ff;color:#173962;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere'
+ byId('editor').prepend(msg)
+ msg.textContent='홈페이지 문의를 확인하고 있습니다…'
+ try{
+ if(typeof window.initIndustry!=='function'||typeof window.templateCategory!=='function')throw Error('견적서 화면을 새로고침해 주세요.')
+ const code=await issue('draft')
+ const res=await fetch('https://moa-clean-office-71c8b.goldensardine128.chatgpt.site/take-estimate',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',body:JSON.stringify({pass,code})})
+ if(res.status===403)throw Error('홈페이지에 연결된 견적서 계정과 다릅니다. 연결한 계정으로 로그인 후 다시 열어 주세요.')
+ if(res.status===410)throw Error('이미 사용했거나 만료된 요청입니다. 홈페이지에서 견적서 작성하기를 다시 눌러 주세요.')
+ if(!res.ok)throw Error('문의 연결에 실패했습니다. 홈페이지에서 다시 시도하세요.')
+ const {q,member}=await res.json()
+ history.replaceState(null,'',location.pathname+location.search)
+ if(member!==account.id||(await client.auth.getUser()).data.user?.id!==member)throw Error('로그인 계정이 변경됐습니다. 다시 시도하세요.')
+ if(formChanged||['client','phone','address','price'].some(id=>byId(id).value)||window.adminQuoteEditing)throw Error('작성 중인 견적을 보호하기 위해 불러오지 않았습니다. 저장 후 문의를 다시 열어 주세요.')
+ for(const [id,key] of [['client','customer'],['phone','phone'],['address','area']])byId(id).value=q[key]||''
+ const service=byId('service'),industry=byId('industry'),freq=byId('frequency')
+ service.value=window.templateCategory(q.service)
+ if(!service.value)service.value='일회성 청소'
+ service.dispatchEvent(new Event('change'))
+ window.initIndustry(q.service)
+ if(industry.value!==q.service){
+  industry.value='__custom__'
+  industry.dispatchEvent(new Event('change'))
+  byId('customIndustry').value=q.service
+ }
+ if(service.value==='정기청소'){
+  freq.add(new Option('주기 협의','주기 협의'))
+  freq.value='주기 협의'
+  freq.dispatchEvent(new Event('change'))
+ }
+ for(const [id,key] of [['client','customer'],['phone','phone'],['address','area']])if(byId(id).value!==(q[key]||''))throw Error('문의 입력값을 확인해 주세요.')
+ const clear=()=>msg.remove()
+ byId('newQuote').addEventListener('click',()=>{if(!byId('client').value)clear()})
+ document.addEventListener('click',e=>{if(e.target.closest('button')?.textContent.trim()==='불러오기')clear()})
+ formChanged=true
+ msg.textContent='홈페이지 문의 불러오기 완료 · '+q.service+(byId('frequency').value==='주기 협의'?' (작업 주기를 확인하세요)':'')+'\n'+(q.note?'고객 요청  '+q.note+'\n':'')+'현장 주소와 금액을 확인해 주세요. 요청 메모는 견적서에 인쇄되지 않습니다.'
+ }catch(e){msg.textContent=e.message||'문의 정보를 가져오지 못했습니다.'}
+}
