@@ -267,14 +267,22 @@ async function start() {
   if(account.status!=='approved') {message(account.status==='pending'?'가입 승인 대기 중입니다. 관리자 승인 후 다시 로그인하세요.':'이용이 정지된 계정입니다. 운영자에게 문의하세요.');return;}
   const result=await client.from('cq_documents').select('payload,revision').eq('owner_id',user.id).single();
   if(result.error) throw result.error; payload=result.data.payload;revision=Number(result.data.revision);
-  const script=document.createElement('script');script.src='app.js?v=54-pdf-folder';
+  const script=document.createElement('script');script.src='app.js?v=56-progress';
   await new Promise((resolve,reject)=>{script.onload=resolve;script.onerror=()=>reject(Error('견적 기능을 불러오지 못했습니다.'));document.body.append(script);});
   const businessScript=document.createElement('script');businessScript.src='business-profile.js?v=54-pdf-folder';await new Promise((resolve,reject)=>{businessScript.onload=resolve;businessScript.onerror=()=>reject(Error('사업자 기본정보 화면을 불러오지 못했습니다.'));document.body.append(businessScript);});await window.BusinessProfile.ready;window.refreshQuoteHistory?.();
-  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=54-pdf-folder';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
+  const contractsScript=document.createElement('script');contractsScript.src='contracts-owner.js?v=56-progress';await new Promise((resolve,reject)=>{contractsScript.onload=resolve;contractsScript.onerror=()=>reject(Error('계약 기능을 불러오지 못했습니다.'));document.body.append(contractsScript);});
   byId('accountGate').hidden=true;document.querySelector('main').hidden=false;document.querySelector('[data-tab="history"]').addEventListener('click',()=>window.refreshQuoteHistory());
   byId('cloudControls').hidden=false;status('서버 데이터를 불러왔습니다.');
   document.querySelector('main').addEventListener('input',()=>{formChanged=true;});
   if(account.is_admin) { byId('adminPanel').hidden=false;byId('adminTab').hidden=false;await renderAdmin(); }
+  window.linkInquiry164=async(i,k,a)=>{
+    if(!i||window.adminQuoteEditing)return
+    try{
+      if(!/^[a-f0-9-]{36}$/.test(i)||account.id!==(await client.auth.getUser()).data.user?.id)throw Error()
+      const {error}=await client.rpc('cq_track164',{i,k,a})
+      if(error)throw error
+    }catch{status('홈페이지 진행 상태 연동 실패 · 문의함에서 상태를 직접 확인하세요.')}
+  }
   await homeBridge();
   setInterval(async()=>{
     if(document.hidden || running || generation!==saved) return;
@@ -329,6 +337,7 @@ async function homeBridge(){
  byId('newQuote').addEventListener('click',()=>{if(!byId('client').value)clear()})
  document.addEventListener('click',e=>{if(e.target.closest('button')?.textContent.trim()==='불러오기')clear()})
  formChanged=true
+ window.inquiry164=q.inquiryId||null
  msg.textContent='홈페이지 문의 불러오기 완료 · '+q.service+(byId('frequency').value==='주기 협의'?' (작업 주기를 확인하세요)':'')+'\n'+(q.note?'고객 요청  '+q.note+'\n':'')+'현장 주소와 금액을 확인해 주세요. 요청 메모는 견적서에 인쇄되지 않습니다.'
  }catch(e){msg.textContent=e.message||'문의 정보를 가져오지 못했습니다.'}
 }
